@@ -76,7 +76,7 @@
 
 1.  **克隆仓库**：在终端中执行 `git clone https://github.com/myos-Lu/qingzhou.git`
 2.  **导入 AIDE**：将整个项目文件夹复制到手机存储的 `Android/data/com.chou.android.ide/files/Projects/` 目录下。
-3.  **运行**：在 AIDE 中打开项目，点击"运行"直接编译安装。
+3.  **运行**：在 AIDE 中打开项目，点击"运行"编译，然后安装。
 
 ---
 
@@ -86,7 +86,7 @@
 
 ### 📋 准备工作
 
-1.  阅读 [贡献者公约](CODE_OF_CONDUCT.md)。
+1.  阅读、理解并同意 [贡献者公约](CODE_OF_CONDUCT.md)。
 2.  确认你的贡献与 **AGPL-3.0** 许可证兼容。
 3.  Fork 本仓库并克隆到本地。
 
@@ -128,11 +128,6 @@
 ## 📜 许可
 
 本项目采用 **GNU Affero General Public License v3.0 (AGPL-3.0)** 许可证。详情见 [LICENSE](LICENSE) 文件。
-
-这意味着：
-- ✅ 你可以自由使用、修改和分发本项目
-- ✅ 如果你通过网络提供服务，必须开源你的修改
-- ❌ 你不能将本项目用于闭源商业用途
 
 ---
 
