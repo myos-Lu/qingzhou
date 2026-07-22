@@ -199,7 +199,7 @@
 
 - **Bug 报告和功能请求**：[Issues](https://github.com/myos-Lu/qingzhou/issues)
 - **讨论和交流**：[Discussions](https://github.com/myos-Lu/qingzhou/discussions)
-- **安全漏洞报告**：请直接发送邮件至 jssntsbczmfc2622@foxmail.com，勿在公开 Issue 中披露。
+- **安全漏洞报告**：请通过 [安全政策](SECURITY.md) 中的方式报告，勿在公开 Issue 中披露。
 - **邮件联系**：jssntsbczmfc2622@foxmail.com
 
 ---
