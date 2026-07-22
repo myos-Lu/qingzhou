@@ -23,13 +23,15 @@
 - 指纹：60267A39BF3551CE3CEB267041ABAF675659819E
 - 公钥文件：[public-key.asc](public-key.asc)
 
+指纹是公钥的唯一身份标识。导入公钥后，务必比对指纹与上述完全一致，以确保公钥未被篡改或冒充。
+
 ### 如何使用 PGP 加密报告
 
 #### 第一步：安装 GnuPG
 
 - Windows：下载并安装 [Gpg4win](https://www.gpg4win.org/)
 - macOS：`brew install gnupg`
-- Linux：使用包管理器安装，像 `sudo apt install gnupg`
+- Linux：使用包管理器安装，如 `sudo apt install gnupg`
 
 #### 第二步：导入我们的公钥
 
@@ -37,15 +39,19 @@
 
 `gpg --import public-key.asc`
 
-验证是否导入成功：
+#### 第三步：验证公钥指纹
 
-`gpg --list-keys jssntsbczmfc2622@foxmail.com`
+导入后，务必验证指纹与上面公布的一致，防止公钥被篡改：
 
-#### 第三步：编写漏洞报告
+`gpg --fingerprint jssntsbczmfc2622@foxmail.com`
+
+将输出的 40 位指纹与上方公布的指纹逐位比对。如果不一致，说明公钥文件可能已被替换，请立即停止发送并联系我们确认。
+
+#### 第四步：编写漏洞报告
 
 将报告内容写成一个纯文本文件，例如 `report.txt`。确保包含上述所需信息。
 
-#### 第四步：加密报告
+#### 第五步：加密报告
 
 在终端执行以下命令，生成加密后的文件 `report.txt.asc`：
 
@@ -55,7 +61,7 @@
 - `--armor`：输出 ASCII 文本，便于粘贴到邮件正文
 - `--recipient`：指定收件人的邮箱
 
-#### 第五步：发送邮件
+#### 第六步：发送邮件
 
 打开邮件客户端，新建邮件：
 
