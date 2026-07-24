@@ -78,12 +78,6 @@ putExtra("from_about", true)
 }
 layout.addView(itemPrivacy)
 
-val itemCLA = createLinkItem("贡献者协议")
-itemCLA.setOnClickListener {
-startActivity(Intent(this, CLAViewerActivity::class.java))
-}
-layout.addView(itemCLA)
-
 val itemOpenSource = createLinkItem("开放源代码许可")
 itemOpenSource.setOnClickListener {
 startActivity(Intent(this, LicenseViewerActivity::class.java))
@@ -101,7 +95,7 @@ text = "复制源码地址"
 textSize = 14f
 setOnClickListener {
 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-val clip = ClipData.newPlainText("源码地址", "https://github.com")
+val clip = ClipData.newPlainText("源码地址", "https://github.com/myos-Lu/qingzhou")
 clipboard.setPrimaryClip(clip)
 Toast.makeText(this@AboutActivity, "源码地址已复制到剪贴板", Toast.LENGTH_SHORT).show()
 }

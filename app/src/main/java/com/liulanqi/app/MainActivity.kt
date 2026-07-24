@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -23,6 +24,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -74,6 +76,15 @@ private var tabBadge: TextView? = null
 private var tabsContainer: FrameLayout? = null
 
 private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+
+private val scriptCrashCount = mutableMapOf<String, Int>()
+private val scriptCrashTimestamp = mutableMapOf<String, Long>()
+
+private val userAgent = "Mozilla/5.0 (Linux; Android 13; en-US; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.5938.60 Mobile Safari/537.36"
+
+private var pendingPermissionRequest: PermissionRequest? = null
+private var pendingGeolocationOrigin: String? = null
+private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
 
 override fun onCreate(savedInstanceState: Bundle?) {
 super.onCreate(savedInstanceState)
@@ -239,6 +250,19 @@ etUrl.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
 if (hasFocus && etUrl.text.toString() == "about:blank") {
 etUrl.setText("")
 }
+val tab = tabs.getOrNull(currentTabIndex)
+if (hasFocus && tab != null && tab.isTitleSet && tab.currentTitle != null) {
+val currentText = etUrl.text.toString()
+if (currentText == tab.currentTitle && tab.currentUrl != null && tab.currentUrl != "about:blank") {
+etUrl.setText(tab.currentUrl)
+etUrl.setSelection(tab.currentUrl!!.length)
+}
+}
+if (hasFocus) {
+btnGo.visibility = View.VISIBLE
+} else {
+updateGoButtonVisibility()
+}
 }
 etUrl.setOnEditorActionListener { _, actionId, event ->
 if (actionId == EditorInfo.IME_ACTION_GO ||
@@ -248,6 +272,20 @@ true
 } else {
 false
 }
+}
+}
+
+private fun updateGoButtonVisibility() {
+val tab = tabs.getOrNull(currentTabIndex)
+val text = etUrl.text.toString()
+if (text.isEmpty() || text == "about:blank") {
+btnGo.visibility = View.VISIBLE
+return
+}
+if (tab != null && tab.isTitleSet && tab.currentTitle == text) {
+btnGo.visibility = View.GONE
+} else {
+btnGo.visibility = View.VISIBLE
 }
 }
 
@@ -368,6 +406,7 @@ FrameLayout.LayoutParams.MATCH_PARENT
 settings.javaScriptEnabled = true
 settings.domStorageEnabled = true
 settings.databaseEnabled = true
+settings.userAgentString = userAgent
 
 val cookieEnabled = getSharedPreferences("settings", Context.MODE_PRIVATE)
 .getBoolean("cookie_enabled", true)
@@ -389,6 +428,7 @@ handleDownloadWithPermission(downloadUrl)
 }
 
 addJavascriptInterface(ClipboardBridge(this@MainActivity), "_clipboardBridge")
+addJavascriptInterface(GMBridge(this@MainActivity), "GM_bridge")
 }
 
 val tab = TabInfo(webView, url, isIncognito = incognito)
@@ -414,6 +454,7 @@ etUrl.setText(tab.currentTitle)
 }
 updateBookmarkIcon()
 updateNavButtons()
+updateGoButtonVisibility()
 }
 if (url != null && url != "about:blank") {
 try {
@@ -428,6 +469,40 @@ prefs.edit().putStringSet("cookie_domains", domains).apply()
 }
 } catch (_: Exception) {}
 }
+if (url != null && view != null && url != "about:blank") {
+injectScripts(view, url)
+}
+}
+
+override fun onReceivedSslError(
+view: WebView?,
+handler: SslErrorHandler?,
+error: SslError?
+) {
+val errorMessage = when (error?.primaryError) {
+SslError.SSL_EXPIRED -> "证书已过期"
+SslError.SSL_IDMISMATCH -> "证书与域名不匹配"
+SslError.SSL_UNTRUSTED -> "证书不受信任"
+SslError.SSL_DATE_INVALID -> "证书日期无效"
+SslError.SSL_INVALID -> "证书无效"
+else -> "证书错误"
+}
+val host = try {
+Uri.parse(view?.url).host ?: "该网站"
+} catch (e: Exception) {
+"该网站"
+}
+AlertDialog.Builder(this@MainActivity)
+.setTitle("危险网站")
+.setMessage("${host} 的证书存在问题：${errorMessage}\n\n不建议继续访问。如果仍要访问，请勿输入任何敏感信息（如密码、银行卡号等）。")
+.setPositiveButton("仍要访问") { _, _ ->
+handler?.proceed()
+}
+.setNegativeButton("终止访问") { _, _ ->
+handler?.cancel()
+}
+.setCancelable(false)
+.show()
 }
 
 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
@@ -481,6 +556,7 @@ tab.isTitleSet = true
 if (view == tabs[currentTabIndex].webView) {
 etUrl.setText(title)
 updateBookmarkIcon()
+updateGoButtonVisibility()
 }
 if (!tab.isIncognito && !tab.hasHistoryRecorded) {
 HistoryManager.addHistory(this@MainActivity, title, view?.url ?: "")
@@ -518,8 +594,33 @@ else -> res
 AlertDialog.Builder(this@MainActivity)
 .setTitle("权限请求")
 .setMessage("${siteName} 想要使用以下权限：\n${permNames}")
-.setPositiveButton("允许") { _, _ -> it.grant(it.resources) }
-.setNegativeButton("禁止") { _, _ -> it.deny() }
+.setPositiveButton("允许") { _, _ ->
+val requiredPermissions = mutableListOf<String>()
+for (res in resources) {
+when (res) {
+PermissionRequest.RESOURCE_VIDEO_CAPTURE -> requiredPermissions.add(android.Manifest.permission.CAMERA)
+PermissionRequest.RESOURCE_AUDIO_CAPTURE -> requiredPermissions.add(android.Manifest.permission.RECORD_AUDIO)
+PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> { }
+PermissionRequest.RESOURCE_MIDI_SYSEX -> { }
+}
+}
+if (requiredPermissions.isEmpty()) {
+it.grant(it.resources)
+} else {
+val notGranted = requiredPermissions.filter { perm ->
+ActivityCompat.checkSelfPermission(this@MainActivity, perm) != PackageManager.PERMISSION_GRANTED
+}
+if (notGranted.isNotEmpty()) {
+pendingPermissionRequest = it
+ActivityCompat.requestPermissions(this@MainActivity, notGranted.toTypedArray(), 300)
+} else {
+it.grant(it.resources)
+}
+}
+}
+.setNegativeButton("禁止") { _, _ ->
+it.deny()
+}
 .show()
 }
 }
@@ -532,8 +633,18 @@ callback?.let { cb ->
 AlertDialog.Builder(this@MainActivity)
 .setTitle("位置权限请求")
 .setMessage("${origin ?: "该网站"} 想要获取您的位置信息")
-.setPositiveButton("允许") { _, _ -> cb.invoke(origin, true, false) }
-.setNegativeButton("禁止") { _, _ -> cb.invoke(origin, false, false) }
+.setPositiveButton("允许") { _, _ ->
+if (ActivityCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+pendingGeolocationOrigin = origin
+pendingGeolocationCallback = cb
+ActivityCompat.requestPermissions(this@MainActivity, arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 400)
+} else {
+cb.invoke(origin, true, false)
+}
+}
+.setNegativeButton("禁止") { _, _ ->
+cb.invoke(origin, false, false)
+}
 .show()
 }
 }
@@ -601,6 +712,78 @@ tab.webView.loadUrl(url)
 tabs.add(tab)
 updateTabsButton()
 return tab
+}
+
+private fun injectScripts(webView: WebView, url: String) {
+val ctx = this
+val prefs = ctx.getSharedPreferences("scripts", MODE_PRIVATE)
+if (!prefs.getBoolean("script_engine_enabled", true)) return
+val scripts = ScriptEngine.getScriptList(ctx)
+for (script in scripts) {
+if (!script.enabled) continue
+if (!urlMatches(script.matches, url)) continue
+val injectedJs = buildInjectedJs(script)
+webView.evaluateJavascript(injectedJs) { result ->
+if (result != null && result.startsWith("\"crash:")) {
+handleScriptCrash(script.id, script.name)
+}
+}
+}
+}
+
+private fun buildInjectedJs(script: ScriptInfo): String {
+val scriptId = script.id
+return "(function(){\n" +
+"try {\n" +
+"window._GM = {\n" +
+"    setValue: function(key, value) { return GM_bridge.setValue('$scriptId', key, JSON.stringify(value)); },\n" +
+"    getValue: function(key, defaultValue) { var raw = GM_bridge.getValue('$scriptId', key, JSON.stringify(defaultValue)); try { return JSON.parse(raw); } catch(e) { return defaultValue; } },\n" +
+"    addStyle: function(css) { var s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); }\n" +
+"};\n" +
+script.code + "\n" +
+"} catch(e) { return 'crash:' + e.message; }\n" +
+"})();"
+}
+
+private fun handleScriptCrash(scriptId: String, scriptName: String) {
+val now = System.currentTimeMillis()
+val lastTime = scriptCrashTimestamp[scriptId] ?: 0L
+if (now - lastTime < 30000) {
+val count = (scriptCrashCount[scriptId] ?: 0) + 1
+scriptCrashCount[scriptId] = count
+if (count >= 3) {
+ScriptEngine.setScriptEnabled(this, scriptId, false)
+scriptCrashCount.remove(scriptId)
+scriptCrashTimestamp.remove(scriptId)
+AlertDialog.Builder(this)
+.setTitle("脚本已自动禁用")
+.setMessage("脚本\"$scriptName\"在 30 秒内导致页面连续崩溃 3 次，已被自动禁用。\n\n您可以在脚本管理页面重新启用它。")
+.setPositiveButton("前往脚本管理") { _, _ ->
+startActivity(Intent(this, ScriptManagerActivity::class.java))
+}
+.setNegativeButton("关闭", null)
+.show()
+}
+} else {
+scriptCrashCount[scriptId] = 1
+}
+scriptCrashTimestamp[scriptId] = now
+}
+
+private fun urlMatches(matches: List<String>, url: String): Boolean {
+if (matches.isEmpty()) return false
+for (pattern in matches) {
+if (wildcardMatch(pattern, url)) return true
+}
+return false
+}
+
+private fun wildcardMatch(pattern: String, input: String): Boolean {
+val regex = pattern
+.replace(".", "\\.")
+.replace("*", ".*")
+.replace("?", ".")
+return Regex(regex).matches(input)
 }
 
 private fun promptInstallUserScript(url: String) {
@@ -714,6 +897,7 @@ etUrl.setText(url)
 updateBookmarkIcon()
 updateNavButtons()
 updateTabsButton()
+updateGoButtonVisibility()
 }
 
 private fun closeTab(index: Int) {
@@ -919,6 +1103,22 @@ startActivity(intent)
 .show()
 pendingDownloadUrl = null
 }
+} else if (requestCode == 300) {
+val allGranted = grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+if (allGranted) {
+pendingPermissionRequest?.grant(pendingPermissionRequest?.resources ?: emptyArray())
+} else {
+pendingPermissionRequest?.deny()
+}
+pendingPermissionRequest = null
+} else if (requestCode == 400) {
+if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, true, false)
+} else {
+pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, false, false)
+}
+pendingGeolocationOrigin = null
+pendingGeolocationCallback = null
 }
 }
 
@@ -961,6 +1161,38 @@ if (!prefs.getBoolean("clipboard_alert", true)) return
 android.os.Handler(android.os.Looper.getMainLooper()).post {
 Toast.makeText(context, "${host} 已写入剪切板", Toast.LENGTH_SHORT).show()
 }
+}
+}
+
+class GMBridge(context: Context) {
+private val appContext = context.applicationContext
+private val maxStorageSize = 1024 * 1024L
+
+@JavascriptInterface
+fun setValue(scriptId: String, key: String, value: String): Boolean {
+val prefs = appContext.getSharedPreferences("scripts_storage_$scriptId", Context.MODE_PRIVATE)
+val currentSize = estimateStorageSize(prefs)
+val newEntrySize = key.toByteArray().size + value.toByteArray().size
+if (currentSize + newEntrySize > maxStorageSize) {
+return false
+}
+prefs.edit().putString(key, value).apply()
+return true
+}
+
+@JavascriptInterface
+fun getValue(scriptId: String, key: String, defaultValue: String): String {
+val prefs = appContext.getSharedPreferences("scripts_storage_$scriptId", Context.MODE_PRIVATE)
+return prefs.getString(key, defaultValue) ?: defaultValue
+}
+
+private fun estimateStorageSize(prefs: android.content.SharedPreferences): Long {
+var size = 0L
+for (entry in prefs.all) {
+size += entry.key.toByteArray().size
+size += (entry.value as? String)?.toByteArray()?.size ?: 0
+}
+return size
 }
 }
 

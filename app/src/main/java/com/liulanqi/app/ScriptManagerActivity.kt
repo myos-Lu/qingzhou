@@ -96,6 +96,33 @@ prefs.edit().putBoolean("script_engine_enabled", isChecked).apply()
 switchRow.addView(engineSwitch)
 rootLayout.addView(switchRow)
 
+val autoRecognizeRow = LinearLayout(this).apply {
+orientation = LinearLayout.HORIZONTAL
+gravity = Gravity.CENTER_VERTICAL
+setPadding(0, 8, 0, 16)
+}
+val autoRecognizeLabel = TextView(this).apply {
+text = "自动识别脚本"
+textSize = 16f
+setTextColor(obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary)).getColor(0, 0))
+}
+autoRecognizeRow.addView(autoRecognizeLabel)
+
+val spacer2 = View(this).apply {
+layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+}
+autoRecognizeRow.addView(spacer2)
+
+val autoRecognizeSwitch = Switch(this).apply {
+val prefs = getSharedPreferences("scripts", MODE_PRIVATE)
+isChecked = prefs.getBoolean("auto_recognize_script", true)
+setOnCheckedChangeListener { _, isChecked ->
+prefs.edit().putBoolean("auto_recognize_script", isChecked).apply()
+}
+}
+autoRecognizeRow.addView(autoRecognizeSwitch)
+rootLayout.addView(autoRecognizeRow)
+
 rootLayout.addView(View(this).apply {
 layoutParams = LinearLayout.LayoutParams(
 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -107,8 +134,10 @@ bottomMargin = 16
 setBackgroundColor(obtainStyledAttributes(intArrayOf(android.R.attr.textColorTertiary)).getColor(0, 0))
 })
 
-loadScriptList()
+refreshScriptList()
+}
 
+private fun addBottomButtons() {
 val btnRow = LinearLayout(this).apply {
 orientation = LinearLayout.HORIZONTAL
 gravity = Gravity.CENTER
@@ -199,7 +228,13 @@ return@setPositiveButton
 d.dismiss()
 val meta = ScriptEngine.parseMetadata(code)
 val warnings = ScriptEngine.scanCode(code)
-showInstallConfirmDialog(code, meta, warnings)
+var sriError: String? = null
+try {
+ScriptEngine.validateRequires(meta.requires)
+} catch (e: SRIException) {
+sriError = e.message
+}
+showInstallConfirmDialog(code, meta, warnings, sriError)
 }
 .setNegativeButton("取消", null)
 .show()
@@ -236,7 +271,13 @@ progressDialog.dismiss()
 if (content != null && content.isNotEmpty()) {
 val meta = ScriptEngine.parseMetadata(content)
 val warnings = ScriptEngine.scanCode(content)
-showInstallConfirmDialog(content, meta, warnings)
+var sriError: String? = null
+try {
+ScriptEngine.validateRequires(meta.requires)
+} catch (e: SRIException) {
+sriError = e.message
+}
+showInstallConfirmDialog(content, meta, warnings, sriError)
 } else {
 Toast.makeText(ctx, errorMsg ?: "下载失败，请检查链接", Toast.LENGTH_LONG).show()
 }
@@ -244,7 +285,7 @@ Toast.makeText(ctx, errorMsg ?: "下载失败，请检查链接", Toast.LENGTH_L
 }.start()
 }
 
-private fun showInstallConfirmDialog(code: String, meta: ScriptMetadata, warnings: List<CodeWarning>) {
+private fun showInstallConfirmDialog(code: String, meta: ScriptMetadata, warnings: List<CodeWarning>, sriError: String?) {
 val ctx = this
 val scrollView = ScrollView(ctx)
 val layout = LinearLayout(ctx).apply {
@@ -261,11 +302,9 @@ setTextColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrima
 
 layout.addView(createInfoRow("名称", meta.name))
 layout.addView(createInfoRow("版本", meta.version))
-layout.addView(createInfoRow("命名空间", meta.namespace.ifEmpty { "无" }))
 layout.addView(createInfoRow("匹配站点", meta.matches.joinToString("\n").ifEmpty { "全局" }))
 layout.addView(createInfoRow("权限请求", meta.grants.joinToString(", ").ifEmpty { "无" }))
 
-if (warnings.isNotEmpty()) {
 layout.addView(View(ctx).apply {
 layoutParams = LinearLayout.LayoutParams(
 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -276,34 +315,103 @@ bottomMargin = 12
 }
 setBackgroundColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorTertiary)).getColor(0, 0))
 })
+
 layout.addView(TextView(ctx).apply {
-text = "安全审查警告"
+text = "安全审查"
 textSize = 16f
 setPadding(0, 0, 0, 8)
+setTextColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary)).getColor(0, 0))
+})
+
+if (warnings.isNotEmpty()) {
+layout.addView(TextView(ctx).apply {
+text = "⚠️ 检测到可疑代码："
+textSize = 14f
+setPadding(0, 0, 0, 4)
 setTextColor(0xFFE53935.toInt())
 })
 for (w in warnings) {
 layout.addView(TextView(ctx).apply {
-text = "第${w.line}行: ${w.type}"
+text = "  - 第${w.line}行: ${w.type}"
 textSize = 13f
 setPadding(16, 2, 0, 2)
-setTextColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecondary)).getColor(0, 0))
+setTextColor(0xFFE53935.toInt())
 })
 }
 }
 
+if (sriError != null) {
+layout.addView(TextView(ctx).apply {
+text = "⚠️ 外部资源校验失败："
+textSize = 14f
+setPadding(0, 8, 0, 4)
+setTextColor(0xFFE53935.toInt())
+})
+layout.addView(TextView(ctx).apply {
+text = "  $sriError"
+textSize = 13f
+setPadding(16, 2, 0, 2)
+setTextColor(0xFFE53935.toInt())
+})
+}
+
+if (warnings.isEmpty() && sriError == null) {
+layout.addView(TextView(ctx).apply {
+text = "✓ 未检测到可疑代码"
+textSize = 14f
+setPadding(0, 0, 0, 4)
+setTextColor(0xFF4CAF50.toInt())
+})
+}
+
+layout.addView(View(ctx).apply {
+layoutParams = LinearLayout.LayoutParams(
+LinearLayout.LayoutParams.MATCH_PARENT,
+8
+)
+})
+
+layout.addView(TextView(ctx).apply {
+text = "以上检测由自动化工具完成，不保证100%准确，请谨慎安装"
+textSize = 11f
+setTextColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorTertiary)).getColor(0, 0))
+})
+
 scrollView.addView(layout)
 
-AlertDialog.Builder(ctx)
+val builder = AlertDialog.Builder(ctx)
 .setTitle("安装确认")
 .setView(scrollView)
-.setPositiveButton("安装") { _, _ ->
+.setNegativeButton("取消", null)
+
+if (sriError != null) {
+builder.setPositiveButton("仍要安装") { _, _ ->
+tryInstallScript(code)
+}
+} else {
+builder.setPositiveButton("安装") { _, _ ->
+tryInstallScript(code)
+}
+}
+
+builder.show()
+}
+
+private fun tryInstallScript(code: String) {
+val ctx = this
+try {
 ScriptEngine.installScript(ctx, code)
 refreshScriptList()
 Toast.makeText(ctx, "脚本已安装", Toast.LENGTH_SHORT).show()
-}
-.setNegativeButton("取消", null)
+} catch (e: SRIException) {
+AlertDialog.Builder(ctx)
+.setTitle("安装失败")
+.setMessage(e.message)
+.setPositiveButton("确定", null)
 .show()
+} catch (e: Exception) {
+Toast.makeText(ctx, "安装失败: ${e.message}", Toast.LENGTH_SHORT).show()
+}
 }
 
 private fun createInfoRow(label: String, value: String): LinearLayout {
@@ -381,6 +489,18 @@ setTextColor(ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecon
 
 item.addView(info)
 
+val editBtn = Button(ctx).apply {
+text = "编辑"
+textSize = 12f
+setOnClickListener {
+val intent = Intent(ctx, ScriptEditActivity::class.java).apply {
+putExtra("script_id", script.id)
+}
+startActivity(intent)
+}
+}
+item.addView(editBtn)
+
 val scriptSwitch = Switch(ctx).apply {
 isChecked = script.enabled
 setOnCheckedChangeListener { _, isChecked ->
@@ -410,5 +530,6 @@ while (rootLayout.childCount > 1) {
 rootLayout.removeViewAt(rootLayout.childCount - 1)
 }
 loadScriptList()
+addBottomButtons()
 }
 }

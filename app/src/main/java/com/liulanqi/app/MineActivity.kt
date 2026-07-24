@@ -2,6 +2,7 @@ package com.liulanqi.app
 
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -70,8 +71,9 @@ layout.addView(group1)
 layout.addView(createCardSpacer())
 
 val group2 = createCardGroup()
-group2.addView(createCardItem(R.drawable.ic_menu_bookmarks, "贡献入口") {
-startActivity(Intent(this, ContributorActivity::class.java))
+group2.addView(createCardItem(R.drawable.ic_menu_bookmarks, "我要贡献") {
+val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/myos-Lu/qingzhou"))
+startActivity(intent)
 })
 layout.addView(group2)
 

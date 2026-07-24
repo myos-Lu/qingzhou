@@ -4,6 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
 
 object ScriptEngine {
@@ -24,6 +30,13 @@ val matches = mutableListOf<String>()
 for (j in 0 until matchesArr.length()) {
 matches.add(matchesArr.getString(j))
 }
+val requiresArr = obj.optJSONArray("requires")
+val requires = mutableListOf<String>()
+if (requiresArr != null) {
+for (j in 0 until requiresArr.length()) {
+requires.add(requiresArr.getString(j))
+}
+}
 list.add(
 ScriptInfo(
 id = obj.getString("id"),
@@ -32,6 +45,7 @@ version = obj.getString("version"),
 namespace = obj.optString("namespace", ""),
 matches = matches,
 grants = obj.getString("grants").split(",").filter { it.isNotEmpty() },
+requires = requires,
 code = obj.getString("code"),
 enabled = obj.getBoolean("enabled")
 )
@@ -71,11 +85,12 @@ saveScriptList(prefs, list)
 }
 
 fun parseMetadata(code: String): ScriptMetadata {
-val name = StringBuilder()
-val namespace = StringBuilder()
-val version = StringBuilder()
+var name = ""
+var namespace = ""
+var version = ""
 val matches = mutableListOf<String>()
 val grants = mutableListOf<String>()
+val requires = mutableListOf<String>()
 
 val lines = code.lines()
 var inHeader = false
@@ -89,26 +104,67 @@ if (trimmed == "// ==/UserScript==") {
 break
 }
 if (!inHeader) continue
+if (!trimmed.startsWith("// @")) continue
 
-if (trimmed.startsWith("// @name")) {
-name.append(trimmed.substringAfter("// @name").trim())
-} else if (trimmed.startsWith("// @namespace")) {
-namespace.append(trimmed.substringAfter("// @namespace").trim())
-} else if (trimmed.startsWith("// @version")) {
-version.append(trimmed.substringAfter("// @version").trim())
-} else if (trimmed.startsWith("// @match")) {
-matches.add(trimmed.substringAfter("// @match").trim())
-} else if (trimmed.startsWith("// @grant")) {
-grants.add(trimmed.substringAfter("// @grant").trim())
+when {
+trimmed.startsWith("// @name ") || trimmed == "// @name" -> {
+val value = if (trimmed.startsWith("// @name ")) {
+trimmed.substringAfter("// @name ").trim()
+} else {
+""
+}
+if (name.isEmpty()) name = value
+}
+trimmed.startsWith("// @namespace ") || trimmed == "// @namespace" -> {
+val value = if (trimmed.startsWith("// @namespace ")) {
+trimmed.substringAfter("// @namespace ").trim()
+} else {
+""
+}
+if (namespace.isEmpty()) namespace = value
+}
+trimmed.startsWith("// @version ") || trimmed == "// @version" -> {
+val value = if (trimmed.startsWith("// @version ")) {
+trimmed.substringAfter("// @version ").trim()
+} else {
+""
+}
+if (version.isEmpty()) version = value
+}
+trimmed.startsWith("// @match ") || trimmed == "// @match" -> {
+val value = if (trimmed.startsWith("// @match ")) {
+trimmed.substringAfter("// @match ").trim()
+} else {
+""
+}
+if (value.isNotEmpty()) matches.add(value)
+}
+trimmed.startsWith("// @grant ") || trimmed == "// @grant" -> {
+val value = if (trimmed.startsWith("// @grant ")) {
+trimmed.substringAfter("// @grant ").trim()
+} else {
+""
+}
+if (value.isNotEmpty()) grants.add(value)
+}
+trimmed.startsWith("// @require ") || trimmed == "// @require" -> {
+val value = if (trimmed.startsWith("// @require ")) {
+trimmed.substringAfter("// @require ").trim()
+} else {
+""
+}
+if (value.isNotEmpty()) requires.add(value)
+}
 }
 }
 
 return ScriptMetadata(
-name = name.toString().ifEmpty { "未命名脚本" },
-namespace = namespace.toString().ifEmpty { "http://tampermonkey.net/" },
-version = version.toString().ifEmpty { "1.0.0" },
+name = name.ifEmpty { "未命名脚本" },
+namespace = namespace.ifEmpty { "http://tampermonkey.net/" },
+version = version.ifEmpty { "1.0.0" },
 matches = matches.ifEmpty { listOf("*://*/*") },
-grants = grants.ifEmpty { listOf("none") }
+grants = grants.ifEmpty { listOf("none") },
+requires = requires
 )
 }
 
@@ -130,6 +186,7 @@ return warnings
 fun installScript(context: Context, code: String): ScriptInfo {
 val meta = parseMetadata(code)
 val id = UUID.randomUUID().toString()
+val validatedRequires = validateRequires(meta.requires)
 val script = ScriptInfo(
 id = id,
 name = meta.name,
@@ -137,11 +194,50 @@ version = meta.version,
 namespace = meta.namespace,
 matches = meta.matches,
 grants = meta.grants,
+requires = validatedRequires,
 code = code,
 enabled = true
 )
 saveScript(context, script)
 return script
+}
+
+fun validateRequires(requires: List<String>): List<String> {
+val validated = mutableListOf<String>()
+for (require in requires) {
+if (!require.contains("#sha384-")) {
+throw SRIException("外部资源必须提供 SRI 哈希校验值：$require")
+}
+val parts = require.split("#sha384-")
+val url = parts[0]
+val expectedHash = parts[1]
+try {
+val connection = URL(url).openConnection() as HttpURLConnection
+connection.requestMethod = "GET"
+connection.connectTimeout = 15000
+connection.readTimeout = 15000
+val reader = BufferedReader(InputStreamReader(connection.inputStream, "UTF-8"))
+val content = reader.readText()
+reader.close()
+connection.disconnect()
+val actualHash = sha384(content)
+if (actualHash != expectedHash) {
+throw SRIException("外部资源校验失败，可能是文件被篡改：$url\n期望：$expectedHash\n实际：$actualHash")
+}
+validated.add(require)
+} catch (e: SRIException) {
+throw e
+} catch (e: Exception) {
+throw SRIException("下载外部资源失败：$url\n${e.message}")
+}
+}
+return validated
+}
+
+private fun sha384(input: String): String {
+val digest = MessageDigest.getInstance("SHA-384")
+val hash = digest.digest(input.toByteArray(Charsets.UTF_8))
+return Base64.getEncoder().encodeToString(hash)
 }
 
 fun getStorage(context: Context, scriptId: String, key: String): String {
@@ -164,6 +260,7 @@ obj.put("version", script.version)
 obj.put("namespace", script.namespace)
 obj.put("matches", JSONArray(script.matches))
 obj.put("grants", script.grants.joinToString(","))
+obj.put("requires", JSONArray(script.requires))
 obj.put("code", script.code)
 obj.put("enabled", script.enabled)
 arr.put(obj)
@@ -179,6 +276,7 @@ val version: String,
 val namespace: String,
 val matches: List<String>,
 val grants: List<String>,
+val requires: List<String>,
 val code: String,
 var enabled: Boolean
 )
@@ -188,7 +286,8 @@ val name: String,
 val namespace: String,
 val version: String,
 val matches: List<String>,
-val grants: List<String>
+val grants: List<String>,
+val requires: List<String>
 )
 
 data class CodeWarning(
@@ -196,3 +295,5 @@ val line: Int,
 val type: String,
 val content: String
 )
+
+class SRIException(message: String) : Exception(message)
