@@ -47,7 +47,7 @@
 
 1. 克隆仓库到电脑。
 2. 用 Android Studio 打开项目文件夹。
-4. 启动 Android 模拟器，运行。
+3. 启动 Android 模拟器，运行。
 
 > **注意**：项目最初使用 AIDE 创建，项目结构可能与标准 Android Studio 项目略有差异。如遇到编译问题，请参考 `build.gradle` 文件进行调整。
 
