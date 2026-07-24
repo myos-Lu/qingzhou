@@ -30,7 +30,7 @@
 1. **注册 GitHub 账号**：如果你还没有 GitHub 账号，请先注册。
 2. **Fork 本仓库**：点击页面右上角的 Fork 按钮，创建你自己的副本。
 3. **了解 Git 基础**：如果你不熟悉 Git，建议先花 30 分钟学习。
-4. **寻找简单任务**：在 Issues 中查找带有 `good first issue` 标签的任务，这些是专门为新贡献者准备的。
+4. **寻找简单任务**：在 [Issues](https://github.com/myos-Lu/qingzhou/issues) 中查找带有 `good first issue` 标签的任务，这些是专门为新贡献者准备的。
 5. **从文档开始**：如果你还不熟悉代码，可以从改进文档、修复拼写错误开始，这也是非常有价值的贡献。
 
 ---
@@ -62,7 +62,7 @@
 - `bug` 标签：Bug 修复。
 - `enhancement` 标签：新功能或改进。
 - `help wanted` 标签：急需帮助的任务。
-- 如果没有找到合适的任务，欢迎在 Discussions 中提出你的想法。
+- 如果没有找到合适的任务，欢迎在 [Discussions](https://github.com/myos-Lu/qingzhou/discussions) 中提出你的想法。
 
 ---
 
@@ -199,7 +199,7 @@
 
 - **Bug 报告和功能请求**：[Issues](https://github.com/myos-Lu/qingzhou/issues)
 - **讨论和交流**：[Discussions](https://github.com/myos-Lu/qingzhou/discussions)
-- **安全漏洞报告**：请通过 [安全政策](SECURITY.md) 中的方式报告，勿在公开 Issue 中披露。
+- **安全漏洞报告**：如果你发现了安全漏洞，请通过 [安全政策](SECURITY.md) 中的方式报告，勿在公开 Issue 中披露。
 - **邮件联系**：jssntsbczmfc2622@foxmail.com
 
 ---
