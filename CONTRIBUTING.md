@@ -42,14 +42,12 @@
 1. 将仓库克隆到电脑。
 2. 将整个项目文件夹复制到手机存储的 `Android/data/com.chou.android.ide/files/Projects/` 目录下。
 3. 在 AIDE 中打开项目，点击"运行"编译安装。
-4. 确保手机已开启"开发者选项"和"USB 调试"以便快速安装测试。
 
 ### 方式二：使用 Android Studio
 
 1. 克隆仓库到电脑。
 2. 用 Android Studio 打开项目文件夹。
-3. 等待 Gradle 同步完成。
-4. 连接 Android 设备或启动模拟器，点击"Run"运行。
+4. 启动 Android 模拟器，运行。
 
 > **注意**：项目最初使用 AIDE 创建，项目结构可能与标准 Android Studio 项目略有差异。如遇到编译问题，请参考 `build.gradle` 文件进行调整。
 
@@ -127,16 +125,9 @@
 - 遵循 [Kotlin 官方编码规范](https://kotlinlang.org/docs/coding-conventions.html)。
 - 使用驼峰命名法（camelCase）。
 - 类名首字母大写，方法名和变量名首字母小写。
-- 保持代码简洁，避免不必要的注释（好的代码自己会说话）。
+- 保持代码简洁，避免不必要的注释，好的代码自己会说话。
 - 优先使用 `val` 而非 `var`。
 - 使用 `when` 替代冗长的 `if-else` 链。
-
-### Android 规范
-
-- Activity 命名：`功能名 + Activity`（如 `SettingsActivity`）。
-- 布局文件命名：`类型_功能名.xml`（如 `activity_settings.xml`）。
-- 字符串资源统一放在 `res/values/strings.xml` 中。
-- 颜色资源统一放在 `res/values/colors.xml` 中。
 
 ---
 
@@ -151,12 +142,11 @@
 
 ## 测试
 
-目前项目没有自动化测试框架。在提交 PR 前，请手动确认以下内容：
+在提交 PR 前，请手动确认以下内容：
 
 - [ ] 应用能正常启动，不闪退。
 - [ ] 你的改动在深色模式和浅色模式下都正常显示。
-- [ ] 你的改动不影响已有功能（如书签、历史、广告拦截等）。
-- [ ] 如果你的改动涉及 UI，请在多种屏幕尺寸上测试（如有条件）。
+- [ ] 你的改动不影响已有功能。
 
 ---
 
@@ -183,7 +173,7 @@
 2. 步骤二
 3. 步骤三
 
-**截图**（如有）：粘贴截图或录屏。
+**截图**：粘贴截图或录屏。
 
 **关联 Issue**：使用 `Closes #123` 语法关联。
 
@@ -200,7 +190,7 @@
 - **Bug 报告和功能请求**：[Issues](https://github.com/myos-Lu/qingzhou/issues)
 - **讨论和交流**：[Discussions](https://github.com/myos-Lu/qingzhou/discussions)
 - **安全漏洞报告**：如果你发现了安全漏洞，请通过 [安全政策](SECURITY.md) 中的方式报告，勿在公开 Issue 中披露。
-- **邮件联系**：jssntsbczmfc2622@foxmail.com
+- **邮件联系作者**：jssntsbczmfc2622@foxmail.com
 
 ---
 
